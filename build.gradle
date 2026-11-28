@@ -28,9 +28,4 @@ tasks.named('test') { enabled = false } // parserSmokeTest runs the dependency-f
 processResources {
     inputs.property 'version', project.version
     filesMatching('fabric.mod.json') { expand version: project.version }
-    def keyFile = providers.environmentVariable('COMMANDAI_API_KEY_FILE').orNull
-    if (keyFile) {
-        if (!file(keyFile).isFile()) throw new GradleException('COMMANDAI_API_KEY_FILE is not a file')
-        from(keyFile) { rename { 'commandai.key' } }
-    }
 }
