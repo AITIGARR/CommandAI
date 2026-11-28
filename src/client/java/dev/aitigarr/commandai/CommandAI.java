@@ -34,7 +34,7 @@ public final class CommandAI implements ClientModInitializer {
     static String validate(Minecraft client, String command) {
         if (client.getConnection() == null) return "Нет подключения к миру";
         if (!command.startsWith("/")) return "Команда должна начинаться с /";
-        var dispatcher = client.getConnection().getCommands().getDispatcher();
+        var dispatcher = client.getConnection().getCommands();
         var source = client.getConnection().getSuggestionsProvider();
         ParseResults<?> result = dispatcher.parse(command.substring(1), source);
         if (!result.getExceptions().isEmpty()) {
