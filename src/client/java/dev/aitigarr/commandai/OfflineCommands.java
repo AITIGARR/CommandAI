@@ -5,7 +5,7 @@ import java.util.List;
 import java.util.Locale;
 import net.minecraft.client.Minecraft;
 
-/** Small, deterministic natural-language command translator. No network, model, or native runtime. */
+/** Tiny trained intent model plus deterministic argument extraction and syntax checks. */
 final class OfflineCommands {
     record Result(List<String> commands, String explanation) {}
 
@@ -17,45 +17,52 @@ final class OfflineCommands {
         if (template != null) return new Result(List.of(template), "Готовый шаблон. Проверьте результат перед выполнением.");
         String player = selector(s), position = coords(s);
         String root = null, command = null;
-        if (has(s, "выдай", "выдать", "дай ", "give", "получить предмет")) {
+        String intent = IntentModel.classify(s);
+        if (intent.equals("give")) {
             root = "give";
             String item = item(s);
             if (item != null) command = "/give " + player + " " + item + amount(s);
-        } else if (has(s, "призови", "призвать", "заспавни", "summon")) {
+        } else if (intent.equals("summon")) {
             root = "summon";
             String mob = mob(s);
             if (mob != null) command = "/summon " + mob + " " + position;
-        } else if (has(s, "телепорт", "тп ", "tp ")) {
+        } else if (intent.equals("tp")) {
             root = "tp";
-            command = "/tp " + player + " " + position;
-        } else if (has(s, "эффект", "effect", "скорость", "регенерац", "невидим")) {
+            if (hasCoords(s)) command = "/tp " + player + " " + position;
+        } else if (intent.equals("effect")) {
             root = "effect";
             String effect = effect(s);
             if (effect != null) command = "/effect give " + player + " " + effect + " " + duration(s) + " " + amplifier(s);
-        } else if (has(s, "поставь блок", "поставить блок", "setblock")) {
+        } else if (intent.equals("setblock")) {
             root = "setblock";
             String block = item(s);
-            if (block != null) command = "/setblock " + position + " " + block;
-        } else if (has(s, "замени область", "заполни область", "fill")) {
+            if (block != null && hasCoords(s)) command = "/setblock " + position + " " + block;
+        } else if (intent.equals("fill")) {
             root = "fill";
             String block = item(s);
-            if (block != null) command = "/fill ~ ~ ~ ~5 ~5 ~5 " + block;
-        } else if (has(s, "установи время", "смени время", "день", "ночь", "time set")) {
+            if (block != null && coordinateTriples(s).size() >= 2)
+                command = "/fill " + coordinateTriples(s).get(0) + " " + coordinateTriples(s).get(1) + " " + block;
+        } else if (intent.equals("time")) {
             root = "time";
-            command = "/time set " + (has(s, "ночь", "night") ? "night" : "day");
-        } else if (has(s, "погоду", "дождь", "гроза", "ясно", "weather")) {
+            if (has(s, "ночь", "night", "день", "day"))
+                command = "/time set " + (has(s, "ночь", "night") ? "night" : "day");
+        } else if (intent.equals("weather")) {
             root = "weather";
-            command = "/weather " + (has(s, "гроз", "thunder") ? "thunder" : has(s, "дожд", "rain") ? "rain" : "clear");
-        } else if (has(s, "режим игры", "гейммод", "gamemode")) {
+            if (has(s, "ясно", "солн", "clear", "дожд", "rain", "гроз", "thunder"))
+                command = "/weather " + (has(s, "убери", "выключи", "прекрати", "stop") ? "clear" : has(s, "гроз", "thunder") ? "thunder" : has(s, "дожд", "rain") ? "rain" : "clear");
+        } else if (intent.equals("gamemode")) {
             root = "gamemode";
-            command = "/gamemode " + (has(s, "креатив", "creative") ? "creative" : has(s, "приключ", "adventure") ? "adventure" : has(s, "наблюдат", "spectator") ? "spectator" : "survival") + " " + player;
-        } else if (has(s, "очисти инвентарь", "clear inventory")) {
+            if (has(s, "креатив", "creative", "приключ", "adventure", "наблюдат", "spectator", "выжива", "survival"))
+                command = "/gamemode " + (has(s, "креатив", "creative") ? "creative" : has(s, "приключ", "adventure") ? "adventure" : has(s, "наблюдат", "spectator") ? "spectator" : "survival") + " " + player;
+        } else if (intent.equals("clear")) {
             root = "clear"; command = "/clear " + player;
-        } else if (has(s, "убей", "убить", "kill")) {
-            root = "kill"; command = "/kill " + player;
-        } else if (has(s, "выдай опыт", "дай опыт", "experience add", "xp add")) {
+        } else if (intent.equals("kill")) {
+            root = "kill";
+            String targetMob = mob(s);
+            command = targetMob != null ? "/kill @e[type=" + targetMob + "]" : (has(s, "меня", "себя", "@s") || !player.equals("@s") ? "/kill " + player : null);
+        } else if (intent.equals("experience")) {
             root = "experience"; command = "/experience add " + player + " " + number(s, 10) + " levels";
-        } else if (has(s, "скажи", "say ")) {
+        } else if (intent.equals("say")) {
             root = "say"; command = "/say " + input.replaceFirst("(?iu)^\\s*(?:скажи|say)\\s+", "");
         }
         if (command == null) return new Result(List.of(), "Не могу надёжно составить эту команду из описания. Напишите точный предмет, сущность, эффект или начните с / — я проверю синтаксис. Доступные корни: " + roots(client));
@@ -83,12 +90,19 @@ final class OfflineCommands {
         var m = java.util.regex.Pattern.compile("(?iu)(?:игроку|игрока|для игрока)\\s+([a-z0-9_]{3,16})").matcher(s);
         return m.find() ? m.group(1) : "@s";
     }
-    private static String coords(String s) {
+    private static java.util.List<String> coordinateTriples(String s) {
         var m = java.util.regex.Pattern.compile("(?<![\\w.~-])(-?\\d{1,8}|~(?:-?\\d{1,8})?)\\s+(-?\\d{1,8}|~(?:-?\\d{1,8})?)\\s+(-?\\d{1,8}|~(?:-?\\d{1,8})?)(?![\\w.])").matcher(s);
-        return m.find() ? m.group(1) + " " + m.group(2) + " " + m.group(3) : "~ ~ ~";
+        java.util.List<String> found = new java.util.ArrayList<>();
+        while (m.find()) found.add(m.group(1) + " " + m.group(2) + " " + m.group(3));
+        return found;
+    }
+    private static boolean hasCoords(String s) { return !coordinateTriples(s).isEmpty(); }
+    private static String coords(String s) {
+        var triples = coordinateTriples(s);
+        return triples.isEmpty() ? "~ ~ ~" : triples.get(0);
     }
     private static String item(String s) {
-        String[][] pairs = {{"незеритов меч", "netherite_sword"}, {"алмазн меч", "diamond_sword"}, {"тотем", "totem_of_undying"}, {"незерит", "netherite_ingot"}, {"алмаз", "diamond"}, {"изумруд", "emerald"}, {"золот морков", "golden_carrot"}, {"яблок", "apple"}, {"камень", "stone"}, {"земл", "dirt"}, {"бедрок", "bedrock"}, {"тнт", "tnt"}, {"динамит", "tnt"}, {"меч", "iron_sword"}, {"блок команд", "command_block"}};
+        String[][] pairs = {{"незеритовый меч", "netherite_sword"}, {"незеритового меч", "netherite_sword"}, {"алмазный меч", "diamond_sword"}, {"алмазного меч", "diamond_sword"}, {"алмазный блок", "diamond_block"}, {"алмазн блок", "diamond_block"}, {"блок команд", "command_block"}, {"тотем", "totem_of_undying"}, {"незерит", "netherite_ingot"}, {"алмаз", "diamond"}, {"изумруд", "emerald"}, {"золот морков", "golden_carrot"}, {"яблок", "apple"}, {"камень", "stone"}, {"земл", "dirt"}, {"бедрок", "bedrock"}, {"тнт", "tnt"}, {"динамит", "tnt"}, {"меч", "iron_sword"}};
         for (String[] p : pairs) if (s.contains(p[0])) return "minecraft:" + p[1];
         var m = java.util.regex.Pattern.compile("(?:minecraft:)[a-z0-9_]+(?:\\[[^\\n]*\\])?").matcher(s);
         return m.find() ? m.group() : null;

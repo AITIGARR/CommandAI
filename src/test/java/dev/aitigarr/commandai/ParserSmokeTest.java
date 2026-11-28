@@ -7,6 +7,13 @@ public final class ParserSmokeTest {
         assertGenerated("выдай алмаз", "/give @s minecraft:diamond");
         assertGenerated("призови зомби", "/summon minecraft:zombie ~ ~ ~");
         assertGenerated("дождь", "/weather rain");
+        assertGenerated("дай 5 уровней опыта", "/experience add @s 5 levels");
+        assertGenerated("убери дождь", "/weather clear");
+        assertGenerated("убей всех зомби", "/kill @e[type=minecraft:zombie]");
+        assertGenerated("телепортируй игрока на 10 64 10", "/tp @s 10 64 10");
+        assertMissing("телепортируй меня");
+        assertMissing("заполни область камнем");
+        assertMissing("убей");
         if (!OfflineCommands.generate("нарисуй замок", null).commands().isEmpty())
             throw new AssertionError("Unknown requests must not produce invented commands");
     }
@@ -18,5 +25,9 @@ public final class ParserSmokeTest {
         var result = OfflineCommands.generate(request, null);
         if (result.commands().size() != 1 || !result.commands().get(0).equals(expected))
             throw new AssertionError(request + " produced " + result.commands());
+    }
+    private static void assertMissing(String request) {
+        if (!OfflineCommands.generate(request, null).commands().isEmpty())
+            throw new AssertionError("Unsafe guess for: " + request);
     }
 }
