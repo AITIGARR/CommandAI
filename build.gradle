@@ -23,6 +23,7 @@ tasks.register('parserSmokeTest', JavaExec) {
     mainClass = 'dev.aitigarr.commandai.ParserSmokeTest'
 }
 tasks.named('check') { dependsOn 'parserSmokeTest' }
+tasks.named('test') { enabled = false } // parserSmokeTest runs the dependency-free assertions.
 
 processResources {
     inputs.property 'version', project.version
