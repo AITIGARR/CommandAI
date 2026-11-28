@@ -1,0 +1,6 @@
+.gradle/
+build/
+run/
+api.txt
+*.key
+graphify-out/

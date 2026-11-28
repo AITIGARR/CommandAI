@@ -1,0 +1,11 @@
+{
+  "schemaVersion": 1,
+  "id": "commandai",
+  "version": "${version}",
+  "name": "CommandAI",
+  "description": "Client-side command assistant for Minecraft",
+  "authors": ["AITIGARR"],
+  "environment": "client",
+  "entrypoints": {"client": ["dev.aitigarr.commandai.CommandAI"]},
+  "depends": {"fabricloader": ">=0.18.4", "minecraft": "1.21.11", "java": ">=21", "fabric-api": "*"}
+}
