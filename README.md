@@ -8,7 +8,7 @@
 
 ## Сборка
 
-`./gradlew build` создаёт публичный JAR без ключа. Для личной сборки с ключом:
+`./gradlew build` создаёт публичный JAR без ключа. Такой JAR может читать ключ из файла `config/commandai.key` в папке Minecraft (одна строка: ваш API-ключ). Для личной сборки со встроенным ключом:
 
 ```bash
 COMMANDAI_API_KEY_FILE=/absolute/path/to/api.txt ./gradlew clean build
