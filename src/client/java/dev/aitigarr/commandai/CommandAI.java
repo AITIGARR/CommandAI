@@ -37,11 +37,23 @@ public final class CommandAI implements ClientModInitializer {
         var dispatcher = client.getConnection().getCommands();
         var source = client.getConnection().getSuggestionsProvider();
         ParseResults<?> result = dispatcher.parse(command.substring(1), source);
+        if (!result.getReader().canRead() && result.getContext().getCommand() != null)
+            return "Синтаксис принят клиентом; сервер может отклонить команду";
         if (!result.getExceptions().isEmpty()) {
             CommandSyntaxException ex = result.getExceptions().values().iterator().next();
             return "Проверка клиента: " + ex.getRawMessage().getString();
         }
-        return result.getReader().canRead() ? "Неизвестный аргумент: " + result.getReader().getRemaining() : "Синтаксис принят клиентом; сервер может отклонить команду";
+        return result.getReader().canRead() ? "Неизвестный аргумент: " + result.getReader().getRemaining() : "Неполная команда";
+    }
+
+    static String localCommand(String request) {
+        String s = request.toLowerCase(java.util.Locale.ROOT);
+        if (s.trim().matches("(?:дай|создай|сделай|дай команду на|дай команду для)?\\s*меч бога(?:\\s*пожалуйста)?"))
+            return "/give @s minecraft:netherite_sword[minecraft:enchantments={levels:{'minecraft:sharpness':255,'minecraft:unbreaking':255,'minecraft:fire_aspect':2,'minecraft:looting':3,'minecraft:mending':1}},minecraft:custom_name={text:'Меч Бога',color:'gold',italic:false}]";
+        if ((s.contains("тотем") || s.contains("totem"))
+                && (s.contains("съес") || s.contains("съедоб") || s.contains("поесть") || s.contains("eat") || s.contains("edible")))
+            return "/give @s minecraft:totem_of_undying[minecraft:consumable={consume_seconds:1.6,animation:'eat'},minecraft:food={nutrition:1,saturation:0,can_always_eat:true}]";
+        return null;
     }
 
     static String localHelp(Minecraft client, String request) {
