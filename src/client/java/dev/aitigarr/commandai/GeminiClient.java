@@ -15,6 +15,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.CompletableFuture;
+import java.util.function.Consumer;
 
 final class GeminiClient {
     record Reply(List<String> commands, String explanation, String error) {
@@ -36,13 +37,17 @@ final class GeminiClient {
         key = loaded;
     }
 
-    synchronized CompletableFuture<Reply> ask(String prompt) {
+    synchronized CompletableFuture<Reply> ask(String prompt, Consumer<String> progress) {
         if (key.isEmpty()) return CompletableFuture.completedFuture(Reply.error("Ключ не встроен; локальная справка доступна."));
-        if (cache.containsKey(prompt)) return CompletableFuture.completedFuture(cache.get(prompt));
+        if (cache.containsKey(prompt)) { progress.accept("Готово · кеш"); return CompletableFuture.completedFuture(cache.get(prompt)); }
         if (busy) return CompletableFuture.completedFuture(Reply.error("Дождитесь завершения предыдущего запроса."));
         busy = true;
-        return generate(prompt, 4096).thenCompose(reply ->
-                reply.error().equals("MAX_TOKENS") ? generate(prompt, 8192) : CompletableFuture.completedFuture(reply))
+        progress.accept("Подготовка запроса");
+        return generate(prompt, 4096, progress).thenCompose(reply -> {
+                if (!reply.error().equals("MAX_TOKENS")) return CompletableFuture.completedFuture(reply);
+                progress.accept("Повтор: лимит ответа");
+                return generate(prompt, 8192, progress);
+            })
                 .exceptionally(ex -> Reply.error("Сеть недоступна или истекло время ожидания."))
                 .thenApply(reply -> {
                     synchronized (this) {
@@ -54,7 +59,7 @@ final class GeminiClient {
                 });
     }
 
-    private CompletableFuture<Reply> generate(String prompt, int outputTokens) {
+    private CompletableFuture<Reply> generate(String prompt, int outputTokens, Consumer<String> progress) {
         JsonObject part = new JsonObject();
         part.addProperty("text", "Minecraft Java 1.21.11, vanilla. Answer in the request's language. Return only JSON with keys commands (array of COMPLETE slash-prefixed commands) and explanation (short string). If no valid command exists, use empty array and explain why. If one command is insufficient, return multiple complete commands; never output a partial command. Preserve the user's requested action exactly. For an edible item use consumable and food components, not an unrelated healing effect. For item enchantments use 1.21.11 item components, not legacy tag NBT. Correct example: /give @s minecraft:netherite_sword[minecraft:enchantments={levels:{'minecraft:sharpness':255}},minecraft:custom_name={text:'Меч Бога',color:'gold',italic:false}]. Never use display= or display.Name, which are legacy NBT. Use @s when the target is unspecified. Do not add markdown. Request: " + prompt);
         JsonArray parts = new JsonArray(); parts.add(part);
@@ -68,10 +73,14 @@ final class GeminiClient {
         JsonObject thinking = new JsonObject(); thinking.addProperty("thinkingLevel", "MINIMAL");
         config.add("thinkingConfig", thinking);
         body.add("generationConfig", config);
+        progress.accept("Отправка в Gemini");
         HttpRequest request = HttpRequest.newBuilder(URI.create("https://generativelanguage.googleapis.com/v1beta/models/gemini-3.1-flash-lite:generateContent"))
                 .timeout(Duration.ofSeconds(35)).header("Content-Type", "application/json")
                 .header("x-goog-api-key", key).POST(HttpRequest.BodyPublishers.ofString(body.toString())).build();
-        return client.sendAsync(request, HttpResponse.BodyHandlers.ofString()).thenApply(response -> {
+        CompletableFuture<HttpResponse<String>> pending = client.sendAsync(request, HttpResponse.BodyHandlers.ofString());
+        progress.accept("Ожидание ответа Gemini");
+        return pending.thenApply(response -> {
+            progress.accept("Ответ получен");
             if (response.statusCode() != 200)
                 return Reply.error("Gemini HTTP " + response.statusCode() + "; повторите запрос позже.");
             try {
@@ -84,6 +93,7 @@ final class GeminiClient {
                 candidate.getAsJsonObject("content").getAsJsonArray("parts").forEach(p -> {
                     if (p.getAsJsonObject().has("text")) text.append(p.getAsJsonObject().get("text").getAsString());
                 });
+                progress.accept("Разбор ответа");
                 return parseReply(text.toString());
             } catch (RuntimeException ex) { return Reply.error("Gemini вернул ответ в неожиданном формате."); }
         });
