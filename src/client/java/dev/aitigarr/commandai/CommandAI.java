@@ -62,4 +62,30 @@ public final class CommandAI implements ClientModInitializer {
         if (s.equals("give") || s.equals("/give")) return "give: /give <цель> <предмет>[компоненты] [количество]. Сервер подскажет доступные предметы и компоненты.";
         return null;
     }
+
+    static String commandContext(Minecraft client, String request) {
+        if (client.getConnection() == null) return "Команды сервера недоступны.";
+        var dispatcher = client.getConnection().getCommands();
+        String names = dispatcher.getRoot().getChildren().stream()
+                .map(node -> node.getName()).sorted().collect(java.util.stream.Collectors.joining(", "));
+        StringBuilder context = new StringBuilder("Доступные вам корневые команды с подключённого сервера: " + names
+                + ". Если нужной команды нет в списке, сообщи о недостатке прав, а не придумывай её.");
+        String lower = request.toLowerCase(java.util.Locale.ROOT);
+        String hint = (lower.contains("меч") || lower.contains("предмет") || lower.contains("выда") || lower.contains("тотем")) ? "give item" : "";
+        if (lower.contains("моб") || lower.contains("призв")) hint += " summon";
+        if (lower.contains("услов") || lower.contains("если")) hint += " execute";
+        if (lower.contains("эффект") || lower.contains("скорост")) hint += " effect";
+        for (var node : dispatcher.getRoot().getChildren()) {
+            if (!lower.contains(node.getName()) && !hint.contains(node.getName())) continue;
+            var usages = dispatcher.getSmartUsage(node, client.getConnection().getSuggestionsProvider());
+            for (String syntax : usages.values()) {
+                if (context.length() > 3500) break;
+                context.append("\nСинтаксис /" + node.getName() + " " + syntax);
+            }
+        }
+        return context + "\n"
+                + " Примеры синтаксиса 1.21.11: /execute as @a at @s if block ~ ~-1 ~ minecraft:gold_block run effect give @s minecraft:speed 5 1 true;"
+                + " /give @s minecraft:netherite_sword[minecraft:enchantments={levels:{'minecraft:sharpness':255}}];"
+                + " /give @s minecraft:totem_of_undying[minecraft:consumable={consume_seconds:1.6,animation:'eat'},minecraft:food={nutrition:1,saturation:0,can_always_eat:true}].";
+    }
 }

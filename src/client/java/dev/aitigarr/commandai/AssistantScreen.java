@@ -10,7 +10,7 @@ import net.minecraft.network.chat.Component;
 import java.util.List;
 
 final class AssistantScreen extends Screen {
-    private static final GeminiClient API = new GeminiClient();
+    private static final LocalModelClient API = new LocalModelClient();
     private final Screen previous;
     private EditBox prompt;
     private EditBox command;
@@ -65,8 +65,9 @@ final class AssistantScreen extends Screen {
         }
         String local = CommandAI.localHelp(minecraft, task);
         if (local != null) { status = "Готово · локальная справка"; answer = local; return; }
-        loading = true; answer = "Gemini обрабатывает запрос. Его внутренние действия не видны.";
-        API.ask(task, this::updateStatus).thenAccept(reply -> Minecraft.getInstance().execute(() -> showReply(task, reply, false)));
+        loading = true; answer = "Локальная модель переводит ТЗ в команды; результат будет проверен.";
+        String spec = task + "\n" + CommandAI.commandContext(minecraft, task);
+        API.ask(spec, this::updateStatus).thenAccept(reply -> Minecraft.getInstance().execute(() -> showReply(spec, reply, false)));
     }
 
     private void updateStatus(String stage) {
@@ -75,14 +76,19 @@ final class AssistantScreen extends Screen {
         });
     }
 
-    private void showReply(String task, GeminiClient.Reply reply, boolean retried) {
+    private void showReply(String task, LocalModelClient.Reply reply, boolean retried) {
             loading = false;
             if (minecraft.screen != this) return;
             if (!reply.error().isEmpty()) { status = "Ошибка"; answer = reply.error(); return; }
             status = "Проверка синтаксиса";
             for (String candidate : reply.commands()) {
                 String root = candidate.substring(1).split(" ", 2)[0];
-                if (minecraft.getConnection() != null && minecraft.getConnection().getCommands().getRoot().getChild(root) != null) {
+                if (minecraft.getConnection() != null) {
+                    if (minecraft.getConnection().getCommands().getRoot().getChild(root) == null) {
+                        status = "Команда недоступна";
+                        answer = "/" + root + " отсутствует в командах этого сервера или у вас нет прав.";
+                        return;
+                    }
                     String validation = CommandAI.validate(minecraft, candidate);
                     if (!validation.startsWith("Синтаксис принят")) {
                         if (!retried) {
