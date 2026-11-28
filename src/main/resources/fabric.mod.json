@@ -3,7 +3,7 @@
   "id": "commandai",
   "version": "${version}",
   "name": "CommandAI",
-  "description": "Offline client-side command assistant for Minecraft",
+  "description": "Client-side command assistant with Gemini and offline fallback",
   "authors": ["AITIGARR"],
   "environment": "client",
   "entrypoints": {"client": ["dev.aitigarr.commandai.CommandAI"]},

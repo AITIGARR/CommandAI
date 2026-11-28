@@ -49,7 +49,7 @@ public final class CommandAI implements ClientModInitializer {
     static String localCommand(String request) {
         String s = request.toLowerCase(java.util.Locale.ROOT);
         if (s.trim().matches("(?:дай|создай|сделай|дай команду на|дай команду для)?\\s*меч бога(?:\\s*пожалуйста)?"))
-            return "/give @s minecraft:netherite_sword[minecraft:enchantments={levels:{'minecraft:sharpness':255,'minecraft:unbreaking':255,'minecraft:fire_aspect':2,'minecraft:looting':3,'minecraft:mending':1}},minecraft:custom_name={text:'Меч Бога',color:'gold',italic:false}]";
+            return "/give @s minecraft:netherite_sword[minecraft:enchantments={'minecraft:sharpness':255,'minecraft:unbreaking':255,'minecraft:fire_aspect':2,'minecraft:looting':3,'minecraft:mending':1},minecraft:custom_name={text:'Меч Бога',color:'gold',italic:false}]";
         if ((s.contains("тотем") || s.contains("totem"))
                 && (s.contains("съес") || s.contains("съедоб") || s.contains("поесть") || s.contains("eat") || s.contains("edible")))
             return "/give @s minecraft:totem_of_undying[minecraft:consumable={consume_seconds:1.6,animation:'eat'},minecraft:food={nutrition:1,saturation:0,can_always_eat:true}]";
@@ -85,7 +85,7 @@ public final class CommandAI implements ClientModInitializer {
         }
         return context + "\n"
                 + " Примеры синтаксиса 1.21.11: /execute as @a at @s if block ~ ~-1 ~ minecraft:gold_block run effect give @s minecraft:speed 5 1 true;"
-                + " /give @s minecraft:netherite_sword[minecraft:enchantments={levels:{'minecraft:sharpness':255}}];"
+                + " /give @s minecraft:netherite_sword[minecraft:enchantments={'minecraft:sharpness':255}];"
                 + " /give @s minecraft:totem_of_undying[minecraft:consumable={consume_seconds:1.6,animation:'eat'},minecraft:food={nutrition:1,saturation:0,can_always_eat:true}].";
     }
 }
