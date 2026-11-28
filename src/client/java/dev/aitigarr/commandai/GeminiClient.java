@@ -3,12 +3,15 @@ package dev.aitigarr.commandai;
 import com.google.gson.JsonArray;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
+import net.fabricmc.loader.api.FabricLoader;
 import java.io.InputStream;
 import java.net.URI;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
@@ -34,6 +37,12 @@ final class GeminiClient {
         try (InputStream in = GeminiClient.class.getResourceAsStream("/commandai.key")) {
             if (in != null) loaded = new String(in.readAllBytes(), StandardCharsets.UTF_8).trim();
         } catch (Exception ignored) { }
+        if (loaded.isEmpty()) {
+            try {
+                Path localKey = FabricLoader.getInstance().getConfigDir().resolve("commandai.key");
+                if (Files.isRegularFile(localKey)) loaded = Files.readString(localKey, StandardCharsets.UTF_8).trim();
+            } catch (Exception ignored) { }
+        }
         key = loaded;
     }
 
